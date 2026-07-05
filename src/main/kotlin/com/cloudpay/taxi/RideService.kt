@@ -47,7 +47,7 @@ class RideService(
     }
 
     fun getStatus(rideId: RideId, at: Instant? = null): RideStatus {
-        val events = eventStore.load(rideId)
+        val events = eventsAt(rideId, at)
         return RideAggregate.rehydrate(rideId, events).status
     }
 
@@ -62,6 +62,17 @@ class RideService(
             expectedVersion = ride.version,
             event = event
         )
+    }
+
+    private fun eventsAt(rideId: RideId, at: Instant?): List<RideEvent> {
+        val events = eventStore.load(rideId)
+        val filtered = if (at == null) events else events.filter { it.occurredAt <= at }
+
+        if (filtered.isEmpty()) {
+            throw RideNotFoundException(rideId, at)
+        }
+
+        return filtered
     }
 
     private fun now(): Instant = Instant.now(clock)

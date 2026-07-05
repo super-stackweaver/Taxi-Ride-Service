@@ -41,4 +41,8 @@ data class RideCanceled(
     val canceledFrom: RideStatus,
     val reason: String,
     override val occurredAt: Instant
-) : RideEvent
+) : RideEvent {
+    init {
+        require(reason.isNotBlank()) { "cancellation reason must not be blank" }
+    }
+}

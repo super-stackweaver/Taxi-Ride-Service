@@ -59,6 +59,46 @@ class RideServiceTest {
         )
     }
 
+    fun `invalid lifecycle transition fails with meaningful error and does not append event`() {
+        val fixture = fixture()
+        fixture.service.createRide(passengerId, pickup, destination)
+
+        val error = assertFailsWith<IllegalRideTransitionException> {
+            fixture.service.startDriving(rideId)
+        }
+
+        assertTrue(error.message!!.contains("Cannot start driving ride ride-123 while it is PENDING"))
+        assertEquals(RideStatus.PENDING, fixture.service.getStatus(rideId))
+        assertEquals(1, fixture.service.getEvents(rideId).size)
+    }
+
+    fun `ride can be canceled before driving but not once passenger is in the car`() {
+        val canceledBeforeDriving = fixture()
+        canceledBeforeDriving.service.createRide(passengerId, pickup, destination)
+        canceledBeforeDriving.service.acceptRide(rideId, driverId)
+        canceledBeforeDriving.service.markDriverArrived(rideId)
+
+        canceledBeforeDriving.service.cancelRide(rideId, "Passenger no longer needs the ride")
+
+        assertEquals(RideStatus.CANCELED, canceledBeforeDriving.service.getStatus(rideId))
+        val cancelEvent = assertIs<RideCanceled>(canceledBeforeDriving.service.getEvents(rideId).last())
+        assertEquals(RideStatus.WAITING, cancelEvent.canceledFrom)
+
+        val alreadyDriving = fixture()
+        alreadyDriving.service.createRide(passengerId, pickup, destination)
+        alreadyDriving.service.acceptRide(rideId, driverId)
+        alreadyDriving.service.markDriverArrived(rideId)
+        alreadyDriving.service.startDriving(rideId)
+
+        val error = assertFailsWith<IllegalRideTransitionException> {
+            alreadyDriving.service.cancelRide(rideId, "Too late")
+        }
+
+        assertTrue(error.message!!.contains("Cannot cancel ride ride-123 while it is DRIVING"))
+        assertEquals(RideStatus.DRIVING, alreadyDriving.service.getStatus(rideId))
+        assertEquals(4, alreadyDriving.service.getEvents(rideId).size)
+    }
+
     private fun fixture(): Fixture {
         val clock = TestClock()
         val eventStore = InMemoryRideEventStore()

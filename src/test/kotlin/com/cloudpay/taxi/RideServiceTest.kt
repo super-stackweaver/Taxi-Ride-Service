@@ -30,6 +30,35 @@ class RideServiceTest {
         assertEquals(Instant.parse("2026-01-01T10:00:00Z"), created.occurredAt)
     }
 
+    fun `ride can move through the happy path lifecycle using events as source of truth`() {
+        val fixture = fixture()
+        fixture.service.createRide(passengerId, pickup, destination)
+
+        fixture.clock.tickTo(Instant.parse("2026-01-01T10:01:00Z"))
+        fixture.service.acceptRide(rideId, driverId)
+
+        fixture.clock.tickTo(Instant.parse("2026-01-01T10:05:00Z"))
+        fixture.service.markDriverArrived(rideId)
+
+        fixture.clock.tickTo(Instant.parse("2026-01-01T10:07:00Z"))
+        fixture.service.startDriving(rideId)
+
+        fixture.clock.tickTo(Instant.parse("2026-01-01T10:25:00Z"))
+        fixture.service.finishRide(rideId)
+
+        assertEquals(RideStatus.FINISHED, fixture.service.getStatus(rideId))
+        assertEquals(
+            listOf(
+                RideCreated::class,
+                RideAccepted::class,
+                DriverArrivedAtPickup::class,
+                PassengerPickedUp::class,
+                RideFinished::class
+            ),
+            fixture.service.getEvents(rideId).map { it::class }
+        )
+    }
+
     private fun fixture(): Fixture {
         val clock = TestClock()
         val eventStore = InMemoryRideEventStore()

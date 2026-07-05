@@ -1,0 +1,23 @@
+package com.cloudpay.taxi
+
+fun main() {
+    val testClass = RideServiceTest()
+    val tests = listOf(
+        "creating a ride stores RideCreated event and starts as pending" to testClass::`creating a ride stores RideCreated event and starts as pending`
+    )
+
+    var passed = 0
+    tests.forEach { (name, test) ->
+        try {
+            test.invoke()
+            println("PASS - $name")
+            passed += 1
+        } catch (throwable: Throwable) {
+            println("FAIL - $name")
+            throwable.printStackTrace()
+            throw throwable
+        }
+    }
+
+    println("$passed/${tests.size} tests passed")
+}

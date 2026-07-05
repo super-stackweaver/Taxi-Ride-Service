@@ -11,7 +11,7 @@ class RideService(
 ) {
     fun createRide(passengerId: PassengerId, pickup: Location, destination: Location): RideId {
         val rideId = rideIdGenerator()
-        val event = RideCreated(
+        val event = RideAggregate.create(
             rideId = rideId,
             passengerId = passengerId,
             pickup = pickup,
@@ -30,15 +30,7 @@ class RideService(
 
     fun getStatus(rideId: RideId, at: Instant? = null): RideStatus {
         val events = eventStore.load(rideId)
-        if (events.isEmpty()) throw RideNotFoundException(rideId)
-        return when (events.last()) {
-            is RideCreated -> RideStatus.PENDING
-            is RideAccepted -> RideStatus.ACCEPTED
-            is DriverArrivedAtPickup -> RideStatus.WAITING
-            is PassengerPickedUp -> RideStatus.DRIVING
-            is RideFinished -> RideStatus.FINISHED
-            is RideCanceled -> RideStatus.CANCELED
-        }
+        return RideAggregate.rehydrate(rideId, events).status
     }
 
     fun getEvents(rideId: RideId): List<RideEvent> = eventStore.load(rideId)

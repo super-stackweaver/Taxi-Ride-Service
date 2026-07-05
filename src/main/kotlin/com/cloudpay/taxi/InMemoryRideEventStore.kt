@@ -12,8 +12,13 @@ class InMemoryRideEventStore : EventStore {
         }
 
         val stream = streams.getOrPut(rideId) { mutableListOf() }
-        if (stream.size != expectedVersion) {
-            throw VersionConflictException("Version conflict for ride $rideId")
+        val actualVersion = stream.size
+
+        if (actualVersion != expectedVersion) {
+            if (expectedVersion == 0 && actualVersion > 0 && event is RideCreated) {
+                throw DuplicateRideException(rideId)
+            }
+            throw VersionConflictException(rideId, expectedVersion, actualVersion)
         }
 
         stream.add(event)

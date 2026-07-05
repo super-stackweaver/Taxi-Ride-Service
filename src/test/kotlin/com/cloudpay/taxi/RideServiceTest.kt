@@ -99,6 +99,44 @@ class RideServiceTest {
         assertEquals(4, alreadyDriving.service.getEvents(rideId).size)
     }
 
+    fun `status can be reconstructed at a point in time by replaying events up to that timestamp`() {
+        val fixture = fixture()
+
+        fixture.clock.tickTo(Instant.parse("2026-01-01T10:00:00Z"))
+        fixture.service.createRide(passengerId, pickup, destination)
+
+        fixture.clock.tickTo(Instant.parse("2026-01-01T10:01:00Z"))
+        fixture.service.acceptRide(rideId, driverId)
+
+        fixture.clock.tickTo(Instant.parse("2026-01-01T10:05:00Z"))
+        fixture.service.markDriverArrived(rideId)
+
+        fixture.clock.tickTo(Instant.parse("2026-01-01T10:07:00Z"))
+        fixture.service.startDriving(rideId)
+
+        assertEquals(RideStatus.PENDING, fixture.service.getStatus(rideId, Instant.parse("2026-01-01T10:00:30Z")))
+        assertEquals(RideStatus.ACCEPTED, fixture.service.getStatus(rideId, Instant.parse("2026-01-01T10:03:00Z")))
+        assertEquals(RideStatus.WAITING, fixture.service.getStatus(rideId, Instant.parse("2026-01-01T10:06:00Z")))
+        assertEquals(RideStatus.DRIVING, fixture.service.getStatus(rideId, Instant.parse("2026-01-01T10:08:00Z")))
+    }
+
+    fun `unknown ride and timestamp before creation return explicit not found errors`() {
+        val fixture = fixture()
+        val unknownRideId = RideId("missing-ride")
+
+        val missing = assertFailsWith<RideNotFoundException> {
+            fixture.service.getStatus(unknownRideId)
+        }
+        assertTrue(missing.message!!.contains("Ride missing-ride was not found"))
+
+        fixture.service.createRide(passengerId, pickup, destination)
+
+        val beforeCreation = assertFailsWith<RideNotFoundException> {
+            fixture.service.getStatus(rideId, Instant.parse("2026-01-01T09:59:59Z"))
+        }
+        assertTrue(beforeCreation.message!!.contains("Ride ride-123 did not exist at 2026-01-01T09:59:59Z"))
+    }
+
     private fun fixture(): Fixture {
         val clock = TestClock()
         val eventStore = InMemoryRideEventStore()

@@ -42,7 +42,9 @@ class RideService(
         decideAndAppend(rideId) { ride -> ride.finish(now()) }
     }
 
-    fun cancelRide(rideId: RideId, reason: String) { TODO("cancellation will be driven by tests") }
+    fun cancelRide(rideId: RideId, reason: String) {
+        decideAndAppend(rideId) { ride -> ride.cancel(reason, now()) }
+    }
 
     fun getStatus(rideId: RideId, at: Instant? = null): RideStatus {
         val events = eventStore.load(rideId)

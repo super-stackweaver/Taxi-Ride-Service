@@ -9,24 +9,40 @@ class RideService(
     private val clock: Clock = Clock.systemUTC(),
     private val rideIdGenerator: () -> RideId = { RideId(UUID.randomUUID().toString()) }
 ) {
-    fun createRide(passengerId: PassengerId, pickup: Location, destination: Location): RideId {
+    fun createRide(
+        passengerId: PassengerId,
+        pickup: Location,
+        destination: Location
+    ): RideId {
         val rideId = rideIdGenerator()
         val event = RideAggregate.create(
             rideId = rideId,
             passengerId = passengerId,
             pickup = pickup,
             destination = destination,
-            occurredAt = Instant.now(clock)
+            occurredAt = now()
         )
-        eventStore.append(rideId, expectedVersion = 0, event)
+        eventStore.append(rideId = rideId, expectedVersion = 0, event = event)
         return rideId
     }
 
-    fun acceptRide(rideId: RideId, driverId: DriverId) { TODO("not implemented yet") }
-    fun markDriverArrived(rideId: RideId) { TODO("not implemented yet") }
-    fun startDriving(rideId: RideId) { TODO("not implemented yet") }
-    fun finishRide(rideId: RideId) { TODO("not implemented yet") }
-    fun cancelRide(rideId: RideId, reason: String) { TODO("not implemented yet") }
+    fun acceptRide(rideId: RideId, driverId: DriverId) {
+        decideAndAppend(rideId) { ride -> ride.accept(driverId, now()) }
+    }
+
+    fun markDriverArrived(rideId: RideId) {
+        decideAndAppend(rideId) { ride -> ride.markDriverArrived(now()) }
+    }
+
+    fun startDriving(rideId: RideId) {
+        decideAndAppend(rideId) { ride -> ride.startDriving(now()) }
+    }
+
+    fun finishRide(rideId: RideId) {
+        decideAndAppend(rideId) { ride -> ride.finish(now()) }
+    }
+
+    fun cancelRide(rideId: RideId, reason: String) { TODO("cancellation will be driven by tests") }
 
     fun getStatus(rideId: RideId, at: Instant? = null): RideStatus {
         val events = eventStore.load(rideId)
@@ -34,4 +50,17 @@ class RideService(
     }
 
     fun getEvents(rideId: RideId): List<RideEvent> = eventStore.load(rideId)
+
+    private fun decideAndAppend(rideId: RideId, decide: (RideAggregate) -> RideEvent) {
+        val events = eventStore.load(rideId)
+        val ride = RideAggregate.rehydrate(rideId, events)
+        val event = decide(ride)
+        eventStore.append(
+            rideId = rideId,
+            expectedVersion = ride.version,
+            event = event
+        )
+    }
+
+    private fun now(): Instant = Instant.now(clock)
 }
